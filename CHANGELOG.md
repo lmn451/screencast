@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.5 (2026-12-19)
+
+- Prevent recording from starting if screen sharing ends during microphone setup.
+- Keep completed recordings intact during recovery.
+- Count only saved data and report an error if no recording data was saved.
+- Report failed Stop requests instead of showing success.
+
 ## 0.2.4 (2026-10-23)
 
 - Enable Best quality by default for new recordings; users can uncheck it to use standard quality.
