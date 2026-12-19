@@ -77,7 +77,6 @@ describe('feedback.js', () => {
     });
 
     it('should use default duration of 3000ms', async () => {
-      const before = Date.now();
       showToast(container, 'Test message');
 
       // Wait a bit then check
@@ -92,7 +91,7 @@ describe('feedback.js', () => {
 
   describe('showBanner', () => {
     it('should create banner element', () => {
-      const banner = showBanner('Test banner message');
+      showBanner('Test banner message');
       const el = document.querySelector('.diags-banner');
       expect(el).not.toBeNull();
       expect(el.textContent).toBe('Test banner message');

@@ -11,7 +11,7 @@ export default defineConfig({
   timeout: 90_000,
   workers: 1,
   retries: isCI ? 2 : 0,
-  outputDir: path.resolve(__dirname, '../../test-results/e2e'),
+  outputDir: path.resolve(__dirname, '../../test-results/e2e/artifacts'),
   use: {
     headless: false,
     // No extension flags here; tests create a persistent context with the extension loaded.
@@ -26,7 +26,12 @@ export default defineConfig({
   reporter: [
     ['list'],
     ...(isCI
-      ? [['html', { outputFolder: path.resolve(__dirname, '../../test-results/e2e/html'), open: 'never' }]]
+      ? [
+          [
+            'html',
+            { outputFolder: path.resolve(__dirname, '../../test-results/e2e/html'), open: 'never' },
+          ],
+        ]
       : []),
   ],
   forbidOnly: isCI,

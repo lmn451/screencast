@@ -1,4 +1,5 @@
 import { test, expect } from '../lib/fixtures';
+import { waitForRecordedData } from '../lib/recording';
 
 type RecordingState = {
   status?: string;
@@ -23,12 +24,7 @@ async function getState(page) {
   );
 }
 
-async function waitForStateCondition(
-  controlPage,
-  label,
-  condition,
-  timeoutMs = WAIT_TIMEOUT_MS
-) {
+async function waitForStateCondition(controlPage, label, condition, timeoutMs = WAIT_TIMEOUT_MS) {
   const end = Date.now() + timeoutMs;
   let lastState: unknown = null;
 
@@ -99,7 +95,7 @@ test.describe('Tab mode data management', () => {
             { type: 'START', mode: 'tab', mic: false, systemAudio: false },
             resolve
           )
-      )
+        )
     );
     expect(startRes?.ok).toBeTruthy();
 
@@ -107,8 +103,7 @@ test.describe('Tab mode data management', () => {
     const state = await waitForStateCondition(
       controlPage,
       'recording to enter recording lifecycle state',
-      (state: RecordingState) =>
-        state?.status === 'starting' || state?.status === 'recording',
+      (state: RecordingState) => state?.status === 'recording',
       WAIT_TIMEOUT_MS + 5_000
     );
     expect(state?.recording).toBe(true);
@@ -117,24 +112,7 @@ test.describe('Tab mode data management', () => {
       throw new Error('Expected recordingId to be set after START.');
     }
 
-    // 3. Generate and save data
-    await controlPage.evaluate(
-      async ({ recordingId }) => {
-        while (!window.__TEST__?.saveChunk) await new Promise((r) => setTimeout(r, 50));
-
-        // Simulate multiple chunks
-        const blob = new Blob([new Uint8Array(2000)], { type: 'video/webm' });
-        const chunkSize = 500;
-        for (let i = 0; i < 4; i++) {
-          const start = i * chunkSize;
-          const end = Math.min(start + chunkSize, blob.size);
-          const chunk = blob.slice(start, end);
-          await window.__TEST__.saveChunk(recordingId, chunk, i);
-        }
-        await window.__TEST__.finishRecording(recordingId, 'video/webm', 2000, blob.size);
-      },
-      { recordingId }
-    );
+    await waitForRecordedData(controlPage, recordingId);
 
     // 4. Stop recording
     const stopRes = await controlPage.evaluate(
@@ -163,10 +141,13 @@ test.describe('Tab mode data management', () => {
     );
 
     // 7. Verify the saved recording can be reconstructed from persisted chunks.
-    const persistedSize = await controlPage.evaluate(async ({ recordingId }) => {
-      const recording = await window.__TEST__.getRecording(recordingId);
-      return recording ? recording.blob.size : 0;
-    }, { recordingId });
+    const persistedSize = await controlPage.evaluate(
+      async ({ recordingId }) => {
+        const recording = await window.__TEST__.getRecording(recordingId);
+        return recording ? recording.blob.size : 0;
+      },
+      { recordingId }
+    );
     expect(persistedSize).toBeGreaterThan(0);
   });
 
@@ -182,15 +163,14 @@ test.describe('Tab mode data management', () => {
             { type: 'START', mode: 'tab', mic: false, systemAudio: false },
             resolve
           )
-      )
+        )
     );
     expect(startRes?.ok).toBeTruthy();
 
     await waitForStateCondition(
       controlPage,
       'first recording to enter recording lifecycle state',
-      (state: RecordingState) =>
-        state?.status === 'starting' || state?.status === 'recording',
+      (state: RecordingState) => state?.status === 'recording',
       WAIT_TIMEOUT_MS + 5_000
     );
 
@@ -201,15 +181,7 @@ test.describe('Tab mode data management', () => {
       throw new Error('Expected first recordingId after START.');
     }
 
-    await controlPage.evaluate(
-      async ({ recordingId }) => {
-        while (!window.__TEST__?.saveChunk) await new Promise((r) => setTimeout(r, 50));
-        const blob = new Blob([new Uint8Array(1000)], { type: 'video/webm' });
-        await window.__TEST__.saveChunk(recordingId, blob.slice(0, 500), 0);
-        await window.__TEST__.finishRecording(recordingId, 'video/webm');
-      },
-      { recordingId: recordingId1 }
-    );
+    await waitForRecordedData(controlPage, recordingId1);
 
     await controlPage.evaluate(
       () => new Promise((resolve) => chrome.runtime.sendMessage({ type: 'STOP' }, resolve))
@@ -238,15 +210,14 @@ test.describe('Tab mode data management', () => {
             { type: 'START', mode: 'tab', mic: false, systemAudio: false },
             resolve
           )
-      )
+        )
     );
     expect(startRes?.ok).toBeTruthy();
 
     await waitForStateCondition(
       controlPage,
       'second recording to enter recording lifecycle state',
-      (state: RecordingState) =>
-        state?.status === 'starting' || state?.status === 'recording',
+      (state: RecordingState) => state?.status === 'recording',
       WAIT_TIMEOUT_MS + 5_000
     );
 
@@ -254,15 +225,7 @@ test.describe('Tab mode data management', () => {
     const recordingId2 = state.recordingId;
     expect(recordingId2).not.toBe(recordingId1); // Different ID
 
-    await controlPage.evaluate(
-      async ({ recordingId }) => {
-        while (!window.__TEST__?.saveChunk) await new Promise((r) => setTimeout(r, 50));
-        const blob = new Blob([new Uint8Array(1000)], { type: 'video/webm' });
-        await window.__TEST__.saveChunk(recordingId, blob.slice(0, 500), 0);
-        await window.__TEST__.finishRecording(recordingId, 'video/webm');
-      },
-      { recordingId: recordingId2 }
-    );
+    await waitForRecordedData(controlPage, recordingId2);
 
     await controlPage.evaluate(
       () => new Promise((resolve) => chrome.runtime.sendMessage({ type: 'STOP' }, resolve))

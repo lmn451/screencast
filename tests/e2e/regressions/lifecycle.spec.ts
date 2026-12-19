@@ -1,5 +1,6 @@
 import { test, expect } from '../lib/fixtures';
 import type { BrowserContext, Page } from '@playwright/test';
+import { waitForRecordedData } from '../lib/recording';
 
 async function installSyntheticCapture(context: BrowserContext) {
   await context.addInitScript(() => {
@@ -38,6 +39,7 @@ async function state(control: Page) {
 }
 
 async function stopAndSave(control: Page) {
+  await waitForRecordedData(control, (await state(control)).recordingId);
   expect(await control.evaluate(() => chrome.runtime.sendMessage({ type: 'STOP' }))).toMatchObject({
     ok: true,
   });

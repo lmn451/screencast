@@ -1,4 +1,5 @@
 import { test, expect } from '../lib/fixtures';
+import { waitForRecordedData } from '../lib/recording';
 
 test('STOP reclaims and saves an offscreen recording when it wakes the worker', async ({
   context,
@@ -27,6 +28,7 @@ test('STOP reclaims and saves an offscreen recording when it wakes the worker', 
     )
     .toMatchObject({ recordingId: before.recordingId, status: 'recording' });
 
+  await waitForRecordedData(control, before.recordingId);
   const cdp = await context.newCDPSession(control);
   await cdp.send('ServiceWorker.enable');
   await cdp.send('ServiceWorker.stopAllWorkers');
