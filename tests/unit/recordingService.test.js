@@ -179,6 +179,18 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+it.each([false, true])('reports a rejected stop response (mic: %s)', async (mic) => {
+  const chrome = makeStubChrome();
+  const svc = createRecordingService(chrome);
+  await svc.startRecording('tab', mic, false);
+  if (mic) acknowledgeRecorder(svc);
+  else acknowledgeOffscreen(svc);
+  const channel = mic ? chrome.tabs : chrome.runtime;
+  channel.sendMessage.mockResolvedValue({ ok: false, error: 'Stop failed' });
+  expect(await svc.stopRecording()).toEqual({ ok: false, error: 'Stop failed' });
+  expect(svc.getState().status).toBe('recoverable');
+});
+
 describe('createRecordingService factory', () => {
   it('returns the same singleton instance on repeated calls', () => {
     const chrome = makeStubChrome();

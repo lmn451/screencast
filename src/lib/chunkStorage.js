@@ -192,39 +192,23 @@ export async function deleteChunks(recordingId) {
  * @returns {Promise<void>}
  */
 export async function markRecordingRecoverable(recordingId) {
-  let db;
+  const db = await openDB();
   try {
-    db = await openDB();
-  } catch (e) {
-    logger.warn('[DB] Failed to open database for markRecordingRecoverable:', e);
-    return;
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_RECORDINGS, 'readwrite');
+      const store = tx.objectStore(STORE_RECORDINGS);
+      const req = store.get(recordingId);
+      req.onsuccess = () => {
+        // Finalization can commit between the recovery scan and this transaction.
+        const recording = req.result;
+        if (recording?.status === 'active') {
+          store.put({ ...recording, status: 'partial' });
+        }
+      };
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
   }
-
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE_RECORDINGS, 'readwrite');
-    const store = tx.objectStore(STORE_RECORDINGS);
-    const req = store.get(recordingId);
-
-    req.onsuccess = () => {
-      const recording = req.result;
-      if (recording) {
-        recording.status = 'partial';
-        const putReq = store.put(recording);
-        putReq.onsuccess = () => resolve();
-        putReq.onerror = () => reject(putReq.error);
-      } else {
-        resolve();
-      }
-    };
-    req.onerror = () => reject(req.error);
-    tx.oncomplete = () => db.close();
-    tx.onerror = () => {
-      db.close();
-      reject(tx.error);
-    };
-    tx.onabort = () => {
-      db.close();
-      reject(tx.error);
-    };
-  });
 }

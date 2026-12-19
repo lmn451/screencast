@@ -64,7 +64,7 @@ interface ChromeAPI {
     remove: (tabId: number) => Promise<void>;
     update: (tabId: number, options: { active: boolean }) => Promise<unknown>;
     get: (tabId: number) => Promise<{ windowId: number }>;
-    sendMessage: (tabId: number, message: ExtensionMessage) => Promise<void>;
+    sendMessage: (tabId: number, message: ExtensionMessage) => Promise<unknown>;
   };
   scripting: {
     executeScript: (options: {
@@ -2122,15 +2122,24 @@ export class RecordingService {
   }
 
   private async sendStopCommand(strategy: RecordingContext['strategy']): Promise<void> {
+    let response: unknown;
     if (strategy === 'offscreen') {
-      await this.chrome.runtime.sendMessage(buildMessage(MSG_OFFSCREEN_STOP));
-      return;
+      response = await this.chrome.runtime.sendMessage(buildMessage(MSG_OFFSCREEN_STOP));
+    } else if (strategy === 'page' && this.recorderTabId != null) {
+      response = await this.chrome.tabs.sendMessage(
+        this.recorderTabId,
+        buildMessage(MSG_RECORDER_STOP)
+      );
+    } else {
+      throw new Error('Recorder tab is not available');
     }
-    if (strategy === 'page' && this.recorderTabId) {
-      await this.chrome.tabs.sendMessage(this.recorderTabId, buildMessage(MSG_RECORDER_STOP));
-      return;
+    if (response && typeof response === 'object' && 'ok' in response && response.ok === false) {
+      throw new Error(
+        'error' in response && typeof response.error === 'string'
+          ? response.error
+          : 'Failed to stop recording'
+      );
     }
-    throw new Error('Recorder tab is not available');
   }
 
   private isCurrentRecording(recordingId: string): boolean {

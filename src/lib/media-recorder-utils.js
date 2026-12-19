@@ -153,6 +153,7 @@ export function createMediaRecorder(stream, recordingId, callbacks = {}, recordi
     for (let attempt = 1; attempt <= MAX_CHUNK_SAVE_RETRIES; attempt++) {
       try {
         await saveChunk(recordingId, chunk, index);
+        totalSize += chunk.size;
         return { saved: true };
       } catch (err) {
         lastError = err;
@@ -181,7 +182,6 @@ export function createMediaRecorder(stream, recordingId, callbacks = {}, recordi
 
   recorder.ondataavailable = async (e) => {
     if (e.data && e.data.size > 0) {
-      totalSize += e.data.size;
       const index = chunkIndex++;
       const pendingSave = saveChunkWithRetry(e.data, index);
       pendingChunkSaves.add(pendingSave);
@@ -208,17 +208,15 @@ export function createMediaRecorder(stream, recordingId, callbacks = {}, recordi
 
   recorder.onstop = async () => {
     const duration = Date.now() - recordingStartTime;
-    logger.log(
-      `MediaRecorder stopped after ${duration}ms. Total chunks: ${chunkIndex}, size: ${totalSize} bytes`
-    );
-
-    if (chunkIndex === 0) {
-      logger.warn('No chunks recorded! Recording may have been too short.');
-    }
     if (pendingChunkSaves.size > 0) {
       await Promise.allSettled(pendingChunkSaves);
     }
-
+    logger.log(
+      `MediaRecorder stopped after ${duration}ms. Total chunks: ${chunkIndex}, saved: ${totalSize} bytes`
+    );
+    if (totalSize === 0) {
+      logger.warn('No chunks recorded! Recording may have been too short.');
+    }
     const finalMimeType = recorder.mimeType || 'video/webm';
     await onStop?.(finalMimeType, duration, totalSize, { failedChunks: failedChunkCount });
   };
@@ -439,7 +437,12 @@ async function resumeAudioContext(audioContext) {
  * @param {MediaRecorder} recorder - The recorder to stop
  */
 export function setupAutoStop(stream, recorder) {
-  stream.getVideoTracks().forEach((track) => {
+  const tracks = stream.getVideoTracks();
+  // Sharing may have ended while microphone permission or storage was pending.
+  if (!tracks.length || tracks.some((track) => track.readyState === 'ended')) {
+    throw new Error('Screen sharing ended before recording started.');
+  }
+  tracks.forEach((track) => {
     track.addEventListener('ended', () => {
       logger.log('Video track ended, auto-stopping recorder');
       if (recorder && recorder.state !== 'inactive') {

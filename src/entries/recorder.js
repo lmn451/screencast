@@ -228,13 +228,16 @@ async function start() {
 
         try {
           // Determine recording status based on chunk save results
-          if (failedChunks > 0) {
+          if (totalSize === 0) {
+            status = RECORDING_STATUS.FAILED;
+          } else if (failedChunks > 0) {
             status = failedChunks > 5 ? RECORDING_STATUS.FAILED : RECORDING_STATUS.PARTIAL;
             logger.warn(`Recording finished with ${failedChunks} failed chunks, status: ${status}`);
           }
 
           // Finish recording in DB
           await finishRecording(recordingId, mimeType, duration, totalSize, status);
+          if (totalSize === 0) throw new Error('No recording data was saved.');
           logger.log('Finished recording in DB');
 
           await chrome.runtime.sendMessage(

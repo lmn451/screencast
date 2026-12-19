@@ -8,6 +8,16 @@
 // markRecordingRecoverable's `else { resolve() }` was a silent no-op,
 // getRecoverableRecordings never listed it, and getRecording returned null —
 // save-partial would produce nothing for the scenario it exists to handle.
+
+it('does not downgrade a save committed after the recovery scan', async () => {
+  const { finishRecording } = await import('../../src/lib/recording.js');
+  await createRecordingStub(RECORDING_ID, 'video/webm');
+  await saveChunk(RECORDING_ID, new Blob(['data']), 0);
+  await finishRecording(RECORDING_ID, 'video/webm', 1000, 4);
+  await markRecordingRecoverable(RECORDING_ID);
+  expect((await getRecording(RECORDING_ID)).status).toBe(RECORDING_STATUS.SAVED);
+});
+
 //
 // This test drives the REAL production code paths (no mocks):
 //   - src/lib/recording.js: createRecordingStub, getRecording, getAllRecordings

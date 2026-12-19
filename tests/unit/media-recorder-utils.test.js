@@ -14,6 +14,11 @@ import {
   MIXED_AUDIO_RESUME_TIMEOUT_MS,
 } from '../../src/lib/media-recorder-utils.js';
 
+it('blocks startup if screen sharing ended while the microphone was pending', () => {
+  const stream = { getVideoTracks: () => [{ readyState: 'ended' }] };
+  expect(() => setupAutoStop(stream, { state: 'inactive' })).toThrow(/Screen sharing ended/);
+});
+
 describe('media-recorder-utils.js', () => {
   beforeEach(() => {
     jest.clearAllMocks();

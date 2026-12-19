@@ -79,7 +79,7 @@ describe('createMediaRecorder chunk save retry (AC1)', () => {
     expect(getStats().failedChunks).toBe(1);
 
     await recorder.onstop();
-    expect(onStop).toHaveBeenCalledWith(expect.any(String), expect.any(Number), 10, {
+    expect(onStop).toHaveBeenCalledWith(expect.any(String), expect.any(Number), 0, {
       failedChunks: 1,
     });
   });

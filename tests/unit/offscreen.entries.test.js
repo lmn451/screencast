@@ -166,6 +166,18 @@ it('correlates OFFSCREEN_STARTED with the active recording id', async () => {
     type: 'OFFSCREEN_STARTED',
     recordingId: RECORDING_ID,
   });
+
+  const { createMediaRecorder } = await import('../../src/lib/media-recorder-utils.js');
+  const { getRecording } = await import('../../src/lib/recording.js');
+  const callbacks = createMediaRecorder.mock.calls[0][2];
+  await callbacks.onStop('video/webm', 100, 0, { failedChunks: 0 });
+  expect((await getRecording(RECORDING_ID)).status).toBe('failed');
+  expect(global.chrome.runtime.sendMessage).toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'OFFSCREEN_ERROR', recordingId: RECORDING_ID })
+  );
+  expect(global.chrome.runtime.sendMessage).not.toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'OFFSCREEN_DATA' })
+  );
 });
 
 it('rejects recording commands from an unauthorized sender', async () => {
