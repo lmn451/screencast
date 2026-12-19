@@ -222,6 +222,9 @@ export async function getRecording(id) {
   };
 }
 
+/**
+ * @returns {Promise<Array<{id: string, mimeType: string, createdAt: number, status?: string, name?: string | null, duration?: number, size?: number}>>}
+ */
 export async function getAllRecordings() {
   let db;
   try {

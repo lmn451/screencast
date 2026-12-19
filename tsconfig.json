@@ -7,8 +7,8 @@
     "types": ["node", "chrome"],
     "skipLibCheck": true,
     "noEmit": true,
-    "strict": false,
-    "strictNullChecks": true,
+    "strict": true,
+    "allowJs": true,
     "forceConsistentCasingInFileNames": true
   },
   "include": ["src/**/*.ts", "tests/unit/**/*.ts"],

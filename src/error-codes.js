@@ -58,7 +58,7 @@ const RETRYABLE_BY_DEFAULT = {
  * @param {object} [opts={}] - Additional options
  * @param {boolean} [opts.retryable] - Override default retryable flag
  * @param {string} [opts.correlationId] - Correlation ID for tracking
- * @returns {object} Structured error object
+ * @returns {import('./messages.js').StructuredError} Structured error object
  */
 export function createError(code, userMessage, technicalMessage = '', opts = {}) {
   const retryable =

@@ -5,6 +5,10 @@ dist
 tests/e2e/playwright-report
 test-results
 
+# ESLint uses the JavaScript parser. Check TypeScript and tsconfig with pnpm typecheck.
+*.ts
+tsconfig.json
+
 # Local agent / IDE artifacts
 worktrees
 .specstory

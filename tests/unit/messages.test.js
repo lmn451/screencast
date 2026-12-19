@@ -29,6 +29,15 @@ import {
 
 const VALID_UUID = '550e8400-e29b-41d4-a716-446655440000';
 
+it.each(['UNKNOWN', 'constructor', '__proto__'])('rejects unregistered message type %s', (type) => {
+  expect(() => buildMessage(type)).toThrow(/Unknown message type/);
+});
+it('rejects malformed error objects', () => {
+  expect(() => buildMessage(MSG_RECORDER_ERROR, { recordingId: 'recording', error: null })).toThrow(
+    /Invalid structured error/
+  );
+});
+
 describe('messages.js', () => {
   describe('validateMessage', () => {
     it('should return valid for messages with all required fields', () => {

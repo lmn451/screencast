@@ -67,16 +67,12 @@ interface ChromeAPI {
     sendMessage: (tabId: number, message: ExtensionMessage) => Promise<unknown>;
   };
   scripting: {
-    executeScript: (options: {
-      target: { tabId: number };
-      files?: string[];
-      func?: () => void;
-    }) => Promise<unknown>;
+    executeScript: (options: chrome.scripting.ScriptInjection<[], void>) => Promise<unknown>;
   };
   offscreen: {
     createDocument: (options: {
       url: string;
-      reasons: string[];
+      reasons: `${chrome.offscreen.Reason}`[];
       justification: string;
     }) => Promise<void>;
     closeDocument: () => Promise<void>;
@@ -819,6 +815,7 @@ export class RecordingService {
     try {
       await this.chrome.scripting.executeScript({
         target: { tabId },
+        args: [],
         func: () => {
           const el = document.getElementById('cc-overlay');
           if (el) el.remove();
@@ -2408,69 +2405,47 @@ export class RecordingService {
   // ═══════════════════════════════════════════════════════════════════════════
 
   async handleMessage(
-    message: Record<string, unknown>,
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    message: ExtensionMessage,
     _sender: { id?: string }
   ): Promise<{ ok: boolean; error?: string | null } | null> {
-    // Sender validation, schema validation, and rate limiting are performed
-    // in src/background.ts before this is called. Do not duplicate them here.
-
-    // Route to appropriate handler
+    // The background validates the sender and payload before dispatch.
     switch (message.type) {
       case 'START':
-        return await this.startRecording(
-          message.mode as 'tab' | 'window' | 'screen',
-          message.mic as boolean,
-          message.systemAudio as boolean,
+        return this.startRecording(
+          message.mode,
+          message.mic ?? false,
+          message.systemAudio ?? false,
           message.bestQuality === true
         );
-
       case 'STOP':
-        return await this.stopRecording();
-
+        return this.stopRecording();
       case 'OFFSCREEN_STARTED':
+      case 'RECORDER_STARTED': {
         if (
           this.actor.getSnapshot().matches('idle') &&
-          !this.retiredRecordingIds.has(message.recordingId as string)
+          !this.retiredRecordingIds.has(message.recordingId)
         )
           await this.restoreSession();
-        return this.handleOffscreenStarted(message.recordingId as string)
+        const accepted =
+          message.type === 'OFFSCREEN_STARTED'
+            ? this.handleOffscreenStarted(message.recordingId)
+            : this.handleRecorderStarted(message.recordingId);
+        return accepted
           ? { ok: true }
-          : { ok: false, error: 'Stale OFFSCREEN_STARTED acknowledgment' };
-
-      case 'RECORDER_STARTED':
-        if (
-          this.actor.getSnapshot().matches('idle') &&
-          !this.retiredRecordingIds.has(message.recordingId as string)
-        )
-          await this.restoreSession();
-        return this.handleRecorderStarted(message.recordingId as string)
-          ? { ok: true }
-          : { ok: false, error: 'Stale RECORDER_STARTED acknowledgment' };
-
+          : { ok: false, error: 'Stale ' + message.type + ' acknowledgment' };
+      }
       case 'OFFSCREEN_DATA':
-        await this.handleOffscreenData(message.recordingId as string, message.mimeType as string);
+        await this.handleOffscreenData(message.recordingId, message.mimeType);
         return { ok: true };
-
       case 'RECORDER_DATA':
-        await this.handleRecorderData(message.recordingId as string, message.mimeType as string);
+        await this.handleRecorderData(message.recordingId, message.mimeType);
         return { ok: true };
-
       case 'OFFSCREEN_ERROR':
-        await this.handleOffscreenError(
-          message.error as string | StructuredError,
-          message.code as string | undefined,
-          message.recordingId as string | undefined
-        );
+        await this.handleOffscreenError(message.error, message.code, message.recordingId);
         return { ok: true };
-
       case 'RECORDER_ERROR':
-        await this.handleRecorderError(
-          message.error as string | StructuredError,
-          message.recordingId as string | undefined
-        );
+        await this.handleRecorderError(message.error, message.recordingId);
         return { ok: true };
-
       case 'GET_STATE':
         try {
           await this.restoreSession();
@@ -2480,20 +2455,16 @@ export class RecordingService {
         }
 
       case 'TAB_CLOSING':
-        await this.handleTabClosing(message.tabId as number);
+        await this.handleTabClosing(message.tabId);
         return { ok: true };
-
       case 'PREVIEW_READY':
-        // Preview is ready - no state change needed
         return { ok: true };
-
       case MSG_RECOVERY_DISCARD:
-        return (await this.handleRecoveryDiscard(message.recordingId as string))
+        return (await this.handleRecoveryDiscard(message.recordingId))
           ? { ok: true }
           : { ok: false, error: 'Stale or invalid recovery discard' };
-
       case MSG_HEARTBEAT:
-        return await this.handleHeartbeat(message.recordingId as string);
+        return this.handleHeartbeat(message.recordingId);
 
       // These are messages the background itself broadcasts via
       // chrome.runtime.sendMessage to other extension contexts (offscreen

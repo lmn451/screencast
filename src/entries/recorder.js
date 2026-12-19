@@ -1,4 +1,4 @@
-import { finishRecording, createRecordingStub, RECORDING_STATUS } from '../lib/recording.js';
+import { createRecordingStub } from '../lib/recording.js';
 import { createLogger } from '../logger.js';
 import {
   createMediaRecorder,
@@ -14,12 +14,12 @@ import {
 import { createError, CODES } from '../error-codes.js';
 import {
   MSG_RECORDER_STARTED,
-  MSG_RECORDER_DATA,
   MSG_RECORDER_ERROR,
   MSG_RECORDER_STOP,
   MSG_HEARTBEAT,
   buildMessage,
 } from '../messages.js';
+import { finalizeRecording } from '../lib/finalize-recording.js';
 
 const logger = createLogger('Recorder');
 
@@ -223,38 +223,16 @@ async function start() {
         logger.log('Recording started');
       },
       onStop: async (mimeType, duration, totalSize, extra) => {
-        const failedChunks = extra?.failedChunks ?? 0;
-        let status = RECORDING_STATUS.SAVED;
-
         try {
-          // Determine recording status based on chunk save results
-          if (totalSize === 0) {
-            status = RECORDING_STATUS.FAILED;
-          } else if (failedChunks > 0) {
-            status = failedChunks > 5 ? RECORDING_STATUS.FAILED : RECORDING_STATUS.PARTIAL;
-            logger.warn(`Recording finished with ${failedChunks} failed chunks, status: ${status}`);
-          }
-
-          // Finish recording in DB
-          await finishRecording(recordingId, mimeType, duration, totalSize, status);
-          if (totalSize === 0) throw new Error('No recording data was saved.');
-          logger.log('Finished recording in DB');
-
-          await chrome.runtime.sendMessage(
-            buildMessage(MSG_RECORDER_DATA, { recordingId, mimeType })
+          const failure = await finalizeRecording(
+            'page',
+            recordingId,
+            mimeType,
+            duration,
+            totalSize,
+            extra
           );
-        } catch (dbError) {
-          logger.error('Failed to finish recording in DB:', dbError);
-          const structuredError = createError(
-            CODES.SAVE_FAILED,
-            'Failed to save recording',
-            dbError.message || String(dbError)
-          );
-          await chrome.runtime.sendMessage(
-            buildMessage(MSG_RECORDER_ERROR, { error: structuredError, recordingId })
-          );
-          alert('Failed to save recording: ' + dbError.message);
-          return;
+          if (failure) alert('Failed to save recording: ' + failure);
         } finally {
           stopHeartbeat();
           try {

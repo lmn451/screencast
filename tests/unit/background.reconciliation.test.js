@@ -39,7 +39,7 @@ jest.unstable_mockModule('../../src/logger.js', () => ({
   createLogger: jest.fn(() => ({ log: jest.fn(), warn: jest.fn(), error: jest.fn() })),
 }));
 jest.unstable_mockModule('../../src/messages.js', () => ({
-  schemas: {},
+  getMessageSchema: jest.fn(),
   validateMessageStrict: jest.fn(() => ({ valid: true, errors: [] })),
   OUTBOUND_CONTROL_MESSAGES: new Set([
     'OFFSCREEN_START',

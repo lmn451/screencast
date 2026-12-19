@@ -15,7 +15,7 @@ import { AUTO_DELETE_AGE_MS } from './lib/constants.js';
 import { hasChunks, markRecordingRecoverable } from './lib/chunkStorage.js';
 import {
   validateMessageStrict,
-  schemas,
+  getMessageSchema,
   OUTBOUND_CONTROL_MESSAGES,
   type ExtensionMessage,
 } from './messages.js';
@@ -58,17 +58,20 @@ const chromeAPI = {
       chrome.tabs.sendMessage(tabId, message),
   },
   scripting: {
-    executeScript: (options: { target: { tabId: number }; files: string[] }) =>
+    executeScript: (options: chrome.scripting.ScriptInjection<[], void>) =>
       chrome.scripting.executeScript(options),
   },
   offscreen: {
     createDocument: (options: {
       url: string;
-      reasons: chrome.offscreen.CreateParameters['reasons'];
+      reasons: `${chrome.offscreen.Reason}`[];
       justification: string;
     }) =>
       optionalOffscreenAPI
-        ? optionalOffscreenAPI.createDocument(options)
+        ? optionalOffscreenAPI.createDocument({
+            ...options,
+            reasons: options.reasons as chrome.offscreen.Reason[],
+          })
         : Promise.reject(new Error('Offscreen documents are not supported by this browser')),
     closeDocument: () => optionalOffscreenAPI?.closeDocument() ?? Promise.resolve(),
     hasDocument: () => optionalOffscreenAPI?.hasDocument() ?? Promise.resolve(false),
@@ -333,7 +336,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   // Phase 6: Strict validation
-  const schema = schemas[message?.type as keyof typeof schemas];
+  const schema = getMessageSchema(message?.type);
   if (schema) {
     const { valid, errors } = validateMessageStrict(message, schema);
     if (!valid) {
@@ -342,7 +345,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return;
     }
   } else {
-    logger.warn('Unknown message type rejected:', message.type);
+    logger.warn('Unknown message type rejected:', message?.type);
     sendResponse({ ok: false, error: 'Unknown message type' });
     return;
   }
@@ -356,7 +359,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   (async () => {
     try {
-      const result = await service.handleMessage(message as Record<string, unknown>, sender);
+      const result = await service.handleMessage(message as ExtensionMessage, sender);
       if (result) {
         sendResponse(result);
       }

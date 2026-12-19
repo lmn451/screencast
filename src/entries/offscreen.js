@@ -1,4 +1,4 @@
-import { finishRecording, createRecordingStub, RECORDING_STATUS } from '../lib/recording.js';
+import { createRecordingStub } from '../lib/recording.js';
 import { createLogger } from '../logger.js';
 import {
   createMediaRecorder,
@@ -13,13 +13,13 @@ import { openDB } from '../lib/db-shared.js';
 import {
   MSG_OFFSCREEN_TEST,
   MSG_OFFSCREEN_STARTED,
-  MSG_OFFSCREEN_DATA,
   MSG_OFFSCREEN_ERROR,
   MSG_OFFSCREEN_START,
   MSG_OFFSCREEN_STOP,
   MSG_HEARTBEAT,
   buildMessage,
 } from '../messages.js';
+import { finalizeRecording } from '../lib/finalize-recording.js';
 
 // Offscreen document script to handle getDisplayMedia + MediaRecorder
 
@@ -151,51 +151,8 @@ async function startCapture(mode, recordingId, includeAudio, bestQuality = false
         logger.log('Recording started');
       },
       onStop: async (mimeType, duration, totalSize, extra) => {
-        const failedChunks = extra?.failedChunks ?? 0;
-        let status = RECORDING_STATUS.SAVED;
-
         try {
-          // Determine recording status based on chunk save results
-          if (totalSize === 0) {
-            status = RECORDING_STATUS.FAILED;
-          } else if (failedChunks > 0) {
-            status = failedChunks > 5 ? RECORDING_STATUS.FAILED : RECORDING_STATUS.PARTIAL;
-            logger.warn(`Recording finished with ${failedChunks} failed chunks, status: ${status}`);
-          }
-
-          // Finish recording in DB
-          await finishRecording(currentId, mimeType, duration, totalSize, status);
-          if (totalSize === 0) throw new Error('No recording data was saved.');
-          logger.log('Finished recording in DB');
-
-          // Send data to background script
-          try {
-            const response = await chrome.runtime.sendMessage(
-              buildMessage(MSG_OFFSCREEN_DATA, {
-                recordingId: currentId,
-                mimeType: mimeType,
-              })
-            );
-            logger.log('OFFSCREEN_DATA response:', response);
-          } catch (error) {
-            logger.error('Failed to send OFFSCREEN_DATA:', error);
-          }
-        } catch (dbError) {
-          logger.error('Failed to finish recording in DB:', dbError);
-          const structuredError = createError(
-            CODES.SAVE_FAILED,
-            'Failed to save recording',
-            dbError.message || String(dbError)
-          );
-          await chrome.runtime
-            .sendMessage(
-              buildMessage(MSG_OFFSCREEN_ERROR, {
-                error: structuredError,
-                code: CODES.SAVE_FAILED,
-                recordingId: currentId,
-              })
-            )
-            .catch((error) => logger.error('Failed to send OFFSCREEN_ERROR:', error));
+          await finalizeRecording('offscreen', recordingId, mimeType, duration, totalSize, extra);
         } finally {
           cleanup();
         }
